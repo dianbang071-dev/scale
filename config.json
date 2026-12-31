@@ -1,0 +1,26 @@
+{
+  "raka": {
+    "file": "Zeno.glb",
+    "name": "Zeno",
+    "height": 1.35,
+    "rotate": 0
+  },
+  "sari": {
+    "file": "sari.glb",
+    "name": "Sari",
+    "height": 1.35,
+    "rotate": 0
+  },
+  "bimo": {
+    "file": "bimo.glb",
+    "name": "Bimo",
+    "height": 1.35,
+    "rotate": 0
+  },
+  "nala": {
+    "file": "nala.glb",
+    "name": "Nala",
+    "height": 1.35,
+    "rotate": 0
+  }
+}

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SCALE</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,800&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#171f33;--paper:#fff3d6;--lamp:#ffb23e;--leaf:#5fbf7a;--berry:#e4566e}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font:500 15px Nunito,sans-serif;touch-action:none}
+canvas{display:block}
+h1,h2{font-family:Fraunces,serif;margin:0 0 8px;text-wrap:balance}
+h1{font-size:clamp(32px,7vw,64px);color:var(--lamp)}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#171f33b8;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+#ui>div{max-width:720px;max-height:100%;overflow:auto;text-align:center}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+button{font:800 15px Nunito,sans-serif;background:var(--paper);color:var(--ink);border:0;border-radius:10px;padding:10px 16px;margin:3px;cursor:pointer}
+button:focus{outline:4px solid var(--lamp)}button.on{background:var(--lamp)}button:disabled{opacity:.4}
+button small{display:block;font-weight:500}
+#hud{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));display:flex;justify-content:space-between;font-weight:800;text-shadow:0 2px 4px #000;pointer-events:none}
+#msg{position:fixed;left:0;right:0;top:18%;text-align:center;font-weight:800;text-shadow:0 2px 6px #000;pointer-events:none}
+#fx{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 40px var(--berry);opacity:0;transition:opacity .3s}
+.bar{position:fixed;left:0;right:0;height:0;background:#000;transition:height .6s;z-index:2}.cine .bar{height:11%}
+#touch{position:fixed;inset:auto 16px calc(16px + env(safe-area-inset-bottom));display:none;justify-content:space-between;align-items:flex-end}
+#joy{width:120px;height:120px;border-radius:50%;background:#fff3;position:relative}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:var(--paper)}
+#tb button{width:66px;height:66px;border-radius:50%}
+input{vertical-align:middle}
+</style></head><body>
+<div id="fx"></div><div id="hud"></div><div id="msg"></div>
+<div id="touch"><div id="joy"><div id="knob"></div></div><div id="tb"><button id="bt" tabindex="-1">Throw</button><button id="bj" tabindex="-1">Jump</button><button id="bp" tabindex="-1">Pause</button></div></div>
+<div class="bar" style="top:0"></div><div class="bar" style="bottom:0"></div>
+<div id="ui"><div id="box"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+const $=id=>document.getElementById(id),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const CH=[
+{id:'raka',n:'Raka',r:'Explorer, athletic',o:'Leaf jacket, bottle cap helmet',c:0x3f9d5a,h:0xc9ccd4,w:1,t:1,s:5.5,j:8.4,hp:3},
+{id:'sari',n:'Sari',r:'Runner, slim and tall',o:'Red ribbon dress, thread headband',c:0xe4566e,h:0x3a2418,w:.8,t:1.12,s:6.8,j:8,hp:3},
+{id:'bimo',n:'Bimo',r:'Tank, short and sturdy',o:'Denim scrap overalls, button cap',c:0x3b6ea8,h:0x8a4b2a,w:1.4,t:.9,s:4.7,j:8,hp:5},
+{id:'nala',n:'Nala',r:'Inventor, tiny and nimble',o:'Candy wrapper raincoat, wire goggles',c:0xffc928,h:0x6b3fa0,w:.85,t:.82,s:5.6,j:9.6,hp:3}];
+const MAPS=[
+{n:'Morning Kitchen',d:'Easy. Collect 3 sugar cubes.',item:'Sugar',k:3,size:12,sky:0xf2b56b,floor:0xb98555,foes:[['semut',1.6]]},
+{n:"Kid's Room",d:'Medium. Grab 4 buttons, watch for the cat.',item:'Buttons',k:4,size:15,sky:0x6d7fb8,floor:0x8a6a9c,foes:[['kucing',2.8]]},
+{n:'Night Garden',d:'Hard. Find 5 seeds.',item:'Seeds',k:5,size:17,sky:0x14213d,floor:0x3d6b45,foes:[['kucing',3.4],['katak',3],['raksasa',1.6]]},
+{n:'Old Attic (Expert)',d:'Expert. 6 batteries in 150 seconds.',item:'Batteries',k:6,size:19,sky:0x1c1420,floor:0x5a4636,foes:[['kucing',4],['tikus',4.4],['tikus',3.8],['raksasa',2.2]],time:150}];
+let save={u:1,keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',act:'KeyE'},pad:{jump:0,act:2,pause:9},dz:.2,ts:1,swap:false};
+try{Object.assign(save,JSON.parse(localStorage.getItem('scale')))}catch(e){}
+const store=()=>{try{localStorage.setItem('scale',JSON.stringify(save))}catch(e){}};
+
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const cam=new THREE.PerspectiveCamera(55,1,.1,200);
+const size=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
+let S,solids,pads,items,foes,P,door,map,mi=0,ci=0,state='menu',yaw=0,T=0,got,hp,inv,shake=0,left,thrown,cool=0;
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function mesh(g,c,x,y,z,p=S){const m=new THREE.Mesh(g,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+const bx=(w,h,d,c,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
+const cy=(r,h,c,x,y,z,p,r2=r)=>mesh(new THREE.CylinderGeometry(r2,r,h,16),c,x,y,z,p);
+const sp=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,14,10),c,x,y,z,p);
+function hero(c){const g=new THREE.Group(),b=new THREE.Group();g.add(b);if(c.model){b.add(c.model);S.add(g);return g}b.scale.set(c.w,c.t,c.w);
+ cy(.3,.55,c.c,0,.6,0,b,.2);sp(.25,0xf0c29a,0,1.08,0,b);sp(.27,c.h,0,1.17,-.05,b).scale.y=.7;
+ for(const s of[-1,1]){sp(.04,0x222233,s*.09,1.1,.23,b);bx(.13,.34,.15,0x3a2f45,s*.13,.17,0,b);bx(.1,.4,.1,c.c,s*.34,.65,0,b)}
+ cy(.17,.34,0xb8bcc8,0,.66,-.3,b);S.add(g);return g}
+function beast(t){const g=new THREE.Group();
+ if(t=='raksasa'){for(const s of[-1,1]){cy(.55,7,0x34507a,s*.8,3.5,0,g);bx(1.2,.6,2,0x9a3b3b,s*.8,.3,.4,g)}bx(3,4,1.6,0xd9a441,0,9,0,g);sp(1.2,0xf0c29a,0,12.2,0,g);
+  const l=new THREE.Mesh(new THREE.CircleGeometry(2.6,32),new THREE.MeshBasicMaterial({color:0xffe27a,transparent:true,opacity:.35}));l.rotation.x=-Math.PI/2;l.position.set(0,.05,3);g.add(l)}
+ else{const k={kucing:[1,0xe0852e],tikus:[.55,0x8d8d99],katak:[.6,0x57a84a],semut:[.4,0x40241c]}[t];
+  sp(.8,k[1],0,.8,0,g).scale.set(1,.85,1.4);sp(.55,k[1],0,1.35,1,g);
+  for(const s of[-1,1]){sp(.11,0xfff16a,s*.22,1.45,1.48,g);mesh(new THREE.ConeGeometry(.18,.4,8),k[1],s*.3,1.95,.95,g);cy(.14,.6,k[1],s*.45,.3,.6,g);cy(.14,.6,k[1],s*.45,.3,-.6,g)}
+  cy(.09,1.2,k[1],0,1.1,-1.4,g).rotation.x=-.8;g.scale.setScalar(k[0])}
+ S.add(g);return g}
+// Load models/<file>.glb listed in models/config.json; missing files keep the built-in shape
+async function loadModels(){let cfg;try{cfg=await(await fetch('config.json',{cache:'no-cache'})).json()}catch(e){console.warn('config.json not loaded',e);return}
+ for(const c of CH){const m=cfg[c.id];if(!m)continue;Object.assign(c,m.name&&{n:m.name});
+  new THREE.GLTFLoader().load(m.file,g=>{const o=g.scene,w=new THREE.Group();o.rotation.y=(m.rotate||0)*Math.PI/180;o.updateMatrixWorld(true);
+   let box=new THREE.Box3().setFromObject(o);o.scale.multiplyScalar((m.height||1.35)/(box.max.y-box.min.y||1));o.updateMatrixWorld(true);box=new THREE.Box3().setFromObject(o);
+   const mid=box.getCenter(new THREE.Vector3());o.position.set(-mid.x,-box.min.y,-mid.z);
+   o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false;for(const t of[].concat(n.material)){if(t.map)t.map.encoding=THREE.LinearEncoding;if(t.metalness>.2)t.metalness=.2}}});
+   w.add(o);c.model=w;
+   if(g.animations.length){c.mix=new THREE.AnimationMixer(o);c.acts={};for(const k of['idle','run','jump']){const a=g.animations.find(a=>a.name.toLowerCase().includes(k));if(a)c.acts[k]=c.mix.clipAction(a)}}
+   if(CH[ci]===c&&state=='menu')build(mi)},undefined,()=>console.warn('Model not found: '+m.file))}}
+function animate(k,dt){const c=CH[ci];if(!c.mix)return;const a=c.acts[k]||c.acts.idle;if(a!==c.cur){c.cur&&c.cur.fadeOut(.15);a&&a.reset().fadeIn(.15).play();c.cur=a}c.mix.update(dt)}
+function build(i){mi=i;map=MAPS[i];S=new THREE.Scene();S.background=new THREE.Color(map.sky);S.fog=new THREE.Fog(map.sky,22,60);solids=[];pads=[];items=[];foes=[];
+ S.add(new THREE.HemisphereLight(0xfff0d0,0x33405a,.75));const sun=new THREE.DirectionalLight(i>1?0x9db4ff:0xffd59a,.8);sun.position.set(8,20,6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.mapSize.set(1024,1024);S.add(sun);
+ const n=map.size;bx(n*2,1,n*2,map.floor,0,-.5,0);
+ for(const[x,z,w,d]of[[0,-n,n*2,1],[-n,0,1,n*2],[n,0,1,n*2]])bx(w,7,d,0x6b5270,x,3.5,z);
+ let seed=i*97+5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,pos=()=>[(rnd()-.5)*(n*1.6),(rnd()-.6)*(n*1.4)];
+ const solid=(x,z,w,d,h)=>solids.push({x,z,w:w/2,d:d/2,h});
+ // human objects repurposed by the little folk
+ for(let k=0;k<n+2;k++){const[x,z]=pos();if(Math.hypot(x,z-n+3)<4)continue;const t=k%4;
+  if(t==0){bx(2.4,1.1,1.6,[0xc94f4f,0x4f7fc9,0x58a06a][k%3],x,.55,z);bx(2.45,.8,1.4,0xfff3d6,x+.1,.55,z);solid(x,z,2.4,1.6,1.1)}
+  if(t==1){cy(.9,1.2,0xf1ede4,x,.6,z);cy(.95,.3,0x3b8ea5,x,.6,z);solid(x,z,1.6,1.6,1.2)}
+  if(t==2){bx(3,.35,.5,0xe6c38a,x,.18,z);sp(.3,0xc0392b,x+1.6,.2,z);solid(x,z,3,.5,.35)}
+  if(t==3){bx(1.4,.3,1.4,0xf2d33a,x,.15,z);bx(1.4,.12,1.4,0x4f9d5a,x,.36,z);pads.push({x,z})}}
+ for(let k=0;k<map.k;k++){let[x,z]=pos();if(k%3==0){bx(1.8,1.2,1.8,0x9c6b3f,x,.6,z);solid(x,z,1.8,1.8,1.2)}
+  const s=solids.filter(o=>Math.abs(x-o.x)<o.w&&Math.abs(z-o.z)<o.d),y=Math.max(0,...s.map(o=>o.h))+.7;
+  const m=mesh(new THREE.OctahedronGeometry(.38),0xffe27a,x,y,z);m.material.emissive.set(0x996600);items.push(m)}
+ door=new THREE.Group();cy(1,.3,0x221018,0,1,0,door).rotation.x=Math.PI/2;const ring=mesh(new THREE.TorusGeometry(1.05,.14,8,24),0x777777,0,1,.2,door);door.ring=ring;door.position.set(0,0,-n+.8);S.add(door);
+ map.foes.forEach(([t,v],k)=>{const g=beast(t);g.position.set((k%2?1:-1)*n*.5,0,-n*.5+k*2);foes.push({g,t,v,to:pos(),stun:0})});
+ P=hero(CH[ci]);P.position.set(0,0,n-3);P.vy=0;got=0;hp=CH[ci].hp;inv=2;left=map.time||0;thrown=null;yaw=0;T=0}
+let ac;function beep(f,d=.12,type='triangle',to=f){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(to,ac.currentTime+d);g.gain.setValueAtTime(.12,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+let mt;const say=(t,d=2500)=>{$('msg').textContent=t;clearTimeout(mt);mt=setTimeout(()=>$('msg').textContent='',d)};
+function screen(html,st){state=st;$('box').innerHTML=html;$('ui').style.display='flex';$('touch').style.display='none';$('hud').textContent='';$('fx').style.opacity=0;const b=$('box').querySelector('button:not(:disabled)');b&&b.focus()}
+const on=(sel,f)=>$('box').querySelectorAll(sel).forEach((e,i)=>e.onclick=()=>{beep(500,.06);f(e,i)});
+function menu(){if(!S||mi)build(0);document.body.classList.remove('cine');screen(`<h1>SCALE</h1><p>The house belongs to giants. The cracks belong to us.</p><button id="a">Start adventure</button><button id="b">Control settings</button>`,'menu');$('a').onclick=chars;$('b').onclick=()=>settings(menu)}
+function chars(){screen(`<h2>Choose your hero</h2><div class="g">${CH.map((c,i)=>`<button class="${i==ci?'on':''}">${c.n}<small>${c.r}</small><small>${c.o}</small><small>Speed ${c.s} | Jump ${c.j} | HP ${c.hp}</small></button>`).join('')}</div><button id="a">Choose a map</button>`,'menu');
+ on('.g button',(e,i)=>{ci=i;build(0);chars()});$('a').onclick=maps}
+function maps(){screen(`<h2>Choose a map</h2><div class="g">${MAPS.map((m,i)=>`<button ${i<save.u?'':'disabled'}>${i<save.u?m.n:'Locked'}<small>${i<save.u?m.d:'Finish the previous map'}</small></button>`).join('')}</div><button id="a">Change character</button>`,'menu');on('.g button',(e,i)=>start(i));$('a').onclick=chars}
+let waiting=null;
+const NM={up:'Forward',down:'Back',left:'Left',right:'Right',jump:'Jump',act:'Throw',pause:'Pause'};
+function settings(back){screen(`<h2>Control settings</h2><p>Select an action, then press its new button.</p><p>Keyboard</p>${Object.keys(save.keys).map(k=>`<button data-k="${k}">${NM[k]}: ${save.keys[k].replace('Key','')}</button>`).join('')}<p>Gamepad (move: left stick, camera: right stick)</p>${Object.keys(save.pad).map(k=>`<button data-p="${k}">${NM[k]}: button ${save.pad[k]}</button>`).join('')}<p>Stick dead zone <input id="dz" type="range" min="0.05" max="0.5" step="0.05" value="${save.dz}"></p><p>Touch button size <input id="ts" type="range" min="0.7" max="1.3" step="0.1" value="${save.ts}"></p><button id="sw">Joystick side: ${save.swap?'right':'left'}</button><button id="a">Save</button>`,'set');
+ on('[data-k],[data-p]',e=>{waiting={...e.dataset,back};e.textContent='Press a button...'});
+ $('dz').oninput=e=>{save.dz=+e.target.value;store()};$('ts').oninput=e=>{save.ts=+e.target.value;store()};
+ $('sw').onclick=()=>{save.swap=!save.swap;store();settings(back)};$('a').onclick=back}
+function play(){state='play';$('ui').style.display='none';document.activeElement.blur();document.body.classList.remove('cine');if(matchMedia('(pointer:coarse)').matches){const t=$('touch');t.style.display='flex';t.style.flexDirection=save.swap?'row-reverse':'row';$('tb').style.zoom=$('joy').style.zoom=save.ts}}
+function start(i){build(i);$('ui').style.display='none';state='intro';document.body.classList.add('cine');say(map.n+': '+map.d,4000);beep(110,1.5,'sawtooth',440)}
+function pause(){if(state!='play')return;screen(`<h2>Paused</h2><button id="a">Resume</button><button id="b">Control settings</button><button id="c">Back to maps</button>`,'pause');const p=()=>{screen($('box').innerHTML,'pause')};$('a').onclick=play;$('c').onclick=maps;const bind=()=>{$('b').onclick=()=>settings(()=>{state='play';pause()})};bind()}
+function finish(win,why){if(win){save.u=Math.max(save.u,Math.min(mi+2,MAPS.length));store();beep(400,.8,'triangle',1200)}else beep(300,.8,'sawtooth',60);
+ const last=mi==MAPS.length-1;screen(`<h1>${win?(last?'You are an Expert':'Mission complete'):'Mission failed'}</h1><p>${win?(last?'The little folk are safe.':'The next map is unlocked.'):why}</p><button id="a">${win&&!last?'Next map':'Play again'}</button><button id="b">Map list</button>`,'end');$('a').onclick=()=>start(win&&!last?mi+1:mi);$('b').onclick=maps}
+const keys={};let jq=0,aq=0,joy={x:0,y:0},prev=[];
+addEventListener('keydown',e=>{if(waiting&&waiting.k){e.preventDefault();save.keys[waiting.k]=e.code;store();const b=waiting.back;waiting=null;settings(b);return}
+ keys[e.code]=1;if(state=='play'){e.preventDefault();if(e.code==save.keys.jump)jq=1;if(e.code==save.keys.act)aq=1;if(e.code=='Escape')pause()}else if(state=='intro')play()});
+addEventListener('keyup',e=>keys[e.code]=0);
+addEventListener('pointerdown',()=>{if(state=='intro')play()});
+$('bj').onpointerdown=()=>jq=1;$('bt').onpointerdown=()=>aq=1;$('bp').onpointerdown=pause;
+const J=$('joy'),jm=e=>{const r=J.getBoundingClientRect();let x=(e.clientX-r.x)/r.width*2-1,y=(e.clientY-r.y)/r.height*2-1,l=Math.max(1,Math.hypot(x,y));joy={x:x/l,y:y/l};$('knob').style.transform=`translate(${joy.x*35}px,${joy.y*35}px)`};
+J.onpointerdown=e=>{J.setPointerCapture(e.pointerId);jm(e)};J.onpointermove=e=>{if(J.hasPointerCapture(e.pointerId))jm(e)};J.onpointerup=J.onpointercancel=()=>{joy={x:0,y:0};$('knob').style.transform=''};
+function gamepad(){let g;try{g=[...navigator.getGamepads()].find(p=>p)}catch(e){}if(!g)return{x:0,y:0,r:0};
+ const b=g.buttons.map(b=>b.pressed),hit=i=>b[i]&&!prev[i],dz=v=>Math.abs(v)>save.dz?v:0,n=b.findIndex((v,i)=>v&&!prev[i]);
+ if(waiting&&waiting.p){if(n>=0){save.pad[waiting.p]=n;store();const k=waiting.back;waiting=null;settings(k)}}
+ else if(state=='play'){if(hit(save.pad.jump))jq=1;if(hit(save.pad.act))aq=1;if(hit(save.pad.pause))pause()}
+ else if(state=='intro'){if(n>=0)play()}
+ else{const l=[...$('box').querySelectorAll('button:not(:disabled)')],i=l.indexOf(document.activeElement),d=(hit(13)||hit(15))?1:(hit(12)||hit(14))?-1:0;if(d&&l.length)l[(i+d+l.length)%l.length].focus();if(hit(0))document.activeElement.click()}
+ prev=b;return{x:dz(g.axes[0]),y:dz(g.axes[1]),r:dz(g.axes[2]||0)}}
+const ground=(x,z,y)=>Math.max(0,...solids.filter(o=>Math.abs(x-o.x)<o.w+.2&&Math.abs(z-o.z)<o.d+.2&&y>=o.h-.2).map(o=>o.h));
+const wall=(x,z,y)=>solids.some(o=>Math.abs(x-o.x)<o.w+.2&&Math.abs(z-o.z)<o.d+.2&&y<o.h-.2);
+function update(dt,pad){const c=CH[ci],p=P.position,n=map.size-.8;T+=dt;inv-=dt;cool-=dt;
+ yaw+=(pad.r+(keys.KeyQ?1:0)-(keys.KeyC?1:0))*dt*2;
+ let x=pad.x+joy.x+(keys[save.keys.right]?1:0)-(keys[save.keys.left]?1:0),z=pad.y+joy.y+(keys[save.keys.down]?1:0)-(keys[save.keys.up]?1:0);
+ const l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;const dx=(x*Math.cos(yaw)+z*Math.sin(yaw))*c.s*dt,dz=(z*Math.cos(yaw)-x*Math.sin(yaw))*c.s*dt;
+ if(!wall(p.x+dx,p.z,p.y))p.x=Math.max(-n,Math.min(n,p.x+dx));if(!wall(p.x,p.z+dz,p.y))p.z=Math.max(-n,Math.min(n,p.z+dz));
+ if(dx||dz)P.rotation.y=Math.atan2(dx,dz);
+ let gy=ground(p.x,p.z,p.y);if(jq&&p.y<=gy+.05){P.vy=c.j;beep(260,.15,'square',520)}jq=0;
+ P.vy-=22*dt;p.y+=P.vy*dt;if(p.y<=gy){p.y=gy;P.vy=0;if(pads.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<.9)){P.vy=13;beep(150,.3,'sine',700)}}
+ P.children[0].rotation.z=(x||z)&&!c.mix?Math.sin(T*14)*.12:0;animate(p.y>gy+.1?'jump':(x||z)?'run':'idle',dt);
+ if(aq&&cool<=0){const f=V(Math.sin(P.rotation.y),0,Math.cos(P.rotation.y));const m=cy(.3,.12,0x4fd0e0,p.x+f.x*5,.1,p.z+f.z*5);if(thrown)S.remove(thrown.m);thrown={m,t:4};cool=5;beep(900,.2,'sine',300);say('Button thrown. Animals will chase it')}aq=0;
+ if(thrown&&(thrown.t-=dt)<0){S.remove(thrown.m);thrown=null}
+ for(const it of items)if(it.visible){it.rotation.y+=dt*2;if(it.position.distanceTo(V(p.x,p.y+.6,p.z))<1){it.visible=false;got++;beep(700,.25,'triangle',1400);if(got==map.k){door.ring.material.color.set(0x5fbf7a);door.ring.material.emissive.set(0x2a8a4a);say('The mouse hole at the far wall is open',3500)}}}
+ let alert=false;
+ // enemy AI: patrol, chase, distracted
+ for(const f of foes){const q=f.g.position,big=f.t=='raksasa',sight=big?6:4+mi*1.5;let tx=f.to[0],tz=f.to[1],v=f.v*.6;
+  if(thrown&&!big){tx=thrown.m.position.x;tz=thrown.m.position.z;v=f.v}
+  else if(!big&&inv<=0&&Math.hypot(p.x-q.x,p.z-q.z)<sight&&p.y<2.5){tx=p.x;tz=p.z;v=f.v;alert=true}
+  const ex=tx-q.x,ez=tz-q.z,d=Math.hypot(ex,ez);
+  if(d<.6){if(!thrown||big)f.to=[(Math.random()-.5)*n*1.7,(Math.random()-.5)*n*1.7]}else{q.x+=ex/d*v*dt;q.z+=ez/d*v*dt;f.g.rotation.y=Math.atan2(ex,ez)}
+  if(f.t=='katak')q.y=Math.abs(Math.sin(T*3))*1.5;
+  let hit=Math.hypot(p.x-q.x,p.z-q.z)<(f.t=='kucing'?1.3:.9)&&p.y<q.y+1.7;
+  if(big){q.y=Math.abs(Math.sin(T*2.5))*.3;if(q.y<.03&&Math.hypot(p.x-q.x,p.z-q.z)<10)shake=.15;const a=f.g.rotation.y,near=Math.hypot(p.x-q.x-Math.sin(a)*3,p.z-q.z-Math.cos(a)*3)<2.6;hit=near&&p.y<1}
+  if(hit&&inv<=0){hp--;inv=2;shake=.6;alert=true;beep(200,.4,'sawtooth',50);say(big?'A giant saw you!':'You got hit!')}}
+ $('fx').style.opacity=alert?.7:0;
+ if(map.time)left-=dt;
+ $('hud').innerHTML=`<span>${c.n}<br>HP ${'♥'.repeat(Math.max(0,hp))}</span><span style="text-align:right">${map.item} ${got}/${map.k}<br>${map.time?Math.ceil(left)+' s':cool>0?'Button '+Math.ceil(cool):'Button ready'}</span>`;
+ if(hp<=0)finish(false,'Out of HP. Throw a button to distract animals.');else if(map.time&&left<=0)finish(false,'Time is up.');else if(got==map.k&&Math.hypot(p.x,p.z-door.position.z)<1.6)finish(true)}
+let last=0,it=0,prevState;
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;const pad=gamepad(),p=P.position;
+ if(state=='play')update(dt,pad);else if(state!='pause'&&state!='set')animate('idle',dt);
+ if(state=='intro'){if(prevState!='intro')it=0;it+=dt;const a=it*.7,r=map.size*(1.5-it*.2);cam.position.set(Math.sin(a)*r,14-it*2,Math.cos(a)*r);cam.lookAt(0,1,0);if(it>5)play()}
+ else if(state=='menu'||state=='end'){const a=t/5000;cam.position.set(p.x+Math.sin(a)*5,p.y+3,p.z+Math.cos(a)*5);cam.lookAt(p.x,p.y+.6,p.z)}
+ else{const g=V(p.x+Math.sin(yaw)*8,p.y+6,p.z+Math.cos(yaw)*8);cam.position.lerp(g,.1);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake;cam.lookAt(p.x,p.y+.8,p.z);shake*=.9}
+ prevState=state;R.render(S,cam)}
+build(0);menu();loadModels();requestAnimationFrame(loop);
+</script></body></html>
