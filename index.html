@@ -81,28 +81,44 @@ async function loadModels(){let cfg;try{cfg=await(await fetch('config.json',{cac
 // procedural skeletal animation: each state is a target pose, bones ease toward it
 let ph=0,at=null,lq=0,vx=0,vz=0,leap=false,climb=0,combo=0;
 const BN=['hips','chest','head','armL','foreL','armR','foreR','legL','shinL','footL','legR','shinR','footR'];
-function atk(type){if(state!='play'||at)return;at={type,t:0,d:type=='kick'?.5:.3,side:type=='punch'?(combo^=1):0};beep(type=='kick'?180:320,.12,'square',60)}
+function atk(type){if(state!='play'||at)return;at={type,t:0,d:type=='kick'?.55:.38,side:type=='punch'?(combo^=1):0};beep(type=='kick'?180:320,.12,'square',60)}
 function animate(k,dt){const c=CH[ci];if(!c.model)return;
  if(!c.rig){c.rig={};for(const n of BN){const o=c.model.getObjectByName(n);if(o)c.rig[n]=o}c.hy=c.rig.hips&&c.rig.hips.position.y}
  if(!c.rig.hips)return;const t=performance.now()/1000,p={},set=(n,x=0,y=0,z=0)=>p[n]=[x,y,z];let bob=0,q=14;
- BN.forEach(n=>set(n));set('armL',0,0,-1.3);set('armR',0,0,1.3);set('foreL',0,-.25,0);set('foreR',0,.25,0);
- if(k=='walk'||k=='run'){const R=k=='run';ph+=dt*(R?13:8);const a=Math.sin(ph),A=R?1:.55;
-  set('legL',-a*A);set('legR',a*A);set('shinL',(R?.25:.05)+Math.max(0,Math.cos(ph))*A*1.5);set('shinR',(R?.25:.05)+Math.max(0,-Math.cos(ph))*A*1.5);
-  set('armL',a*A*.9,0,-1.3);set('armR',-a*A*.9,0,1.3);set('foreL',0,R?-1.5:-.35,0);set('foreR',0,R?1.5:.35,0);
-  set('hips',R?.14:.04,a*.12);set('chest',R?.14:.03,-a*.22);set('head',R?-.18:-.03,a*.1);bob=Math.abs(Math.cos(ph))*(R?.09:.04)}
- else if(k=='jump'){set('legL',-1.1);set('shinL',1.6);set('legR',.25);set('shinR',.9);set('armL',-2,0,-1.1);set('armR',.5,0,1);set('chest',.12)}
- else if(k=='long'){set('hips',.65);set('head',-.6);set('legL',-1.5);set('shinL',.3);set('legR',.7);set('shinR',.6);set('armL',-2.5,0,-1.3);set('armR',-2.5,0,1.3)}
- else if(k=='climb'){ph+=dt*11;const a=Math.sin(ph);set('armL',-2.3-a*.6,0,-1.3);set('armR',-2.3+a*.6,0,1.3);set('foreL',0,-.6-a*.4,0);set('foreR',0,.6-a*.4,0);
-  set('legL',-.7-a*.7);set('shinL',1.2+a*.5);set('legR',-.7+a*.7);set('shinR',1.2-a*.5);set('head',-.35)}
- else if(k=='win'){const a=Math.sin(t*9);set('armL',-2.9,0,-1.1+a*.25);set('armR',-2.9,0,1.1+a*.25);set('legL',-.1);set('shinL',.2);bob=Math.abs(a)*.12}
- else{const a=Math.sin(t*2);set('chest',a*.035);set('head',-a*.02,Math.sin(t*.6)*.25);set('armL',a*.05,0,-1.3-a*.04);set('armR',a*.05,0,1.3+a*.04);bob=a*.012}
- if(at){at.t+=dt;const u=at.t/at.d,go=u>.2&&u<.75;q=30;
+ BN.forEach(n=>set(n));set('armL',.05,0,-1.25);set('armR',.05,0,1.25);set('foreL',0,-.35,0);set('foreR',0,.35,0);
+ const air=k=='jump'||k=='long';let sq=0,fwd=0;
+ if(k=='walk'||k=='run'){const R=k=='run',v=Math.hypot(vx,vz);ph+=dt*(R?7+v*1.1:3+v*1.9);q=32;
+  const a=Math.sin(ph),co=Math.cos(ph),A=R?1.15:.65,K=R?2.1:1.2;
+  for(const [S,d] of [['L',1],['R',-1]]){const sw=a*d,lift=Math.max(0,co*d);
+   set('leg'+S,-sw*A-(R?.2:0));set('shin'+S,.12+lift*K+Math.max(0,-sw)*(R?.5:.15));set('foot'+S,sw*.35-lift*.4);
+   set('arm'+S,sw*(R?1.35:.6)+(R?.15:0),0,-d*(R?1.3:1.28));set('fore'+S,0,-d*(R?1.55-sw*.5:.45-sw*.25),0)}
+  set('hips',R?.22:.06,a*.22,co*(R?.07:.05));set('chest',R?.16:.04,-a*.45,-co*.06);set('head',R?-.28:-.06,a*.2,0);
+  bob=(Math.abs(co)-.4)*(R?.16:.07);sq=Math.cos(ph*2)*(R?.035:.015)}
+ else if(k=='jump'){const up=P.vy>0;q=16;set('legL',up?-1.4:-.5);set('shinL',up?2:.5);set('legR',up?.35:-.15);set('shinR',up?1.1:.35);set('footL',.3);set('footR',.5);
+  set('armL',up?-2.6:-.3,0,up?-1.2:-.25);set('armR',up?.7:-.3,0,up?.9:.25);set('chest',up?-.1:.2);set('head',up?-.2:.15);sq=up?.1:.03}
+ else if(k=='long'){q=18;set('hips',.8);set('chest',.1);set('head',-.75);set('legL',-1.8);set('shinL',.25);set('legR',.95);set('shinR',1);set('armL',-2.9,0,-1.3);set('armR',.9,0,1.1);sq=.06}
+ else if(k=='climb'){ph+=dt*12;q=24;const a=Math.sin(ph);
+  for(const [S,d] of [['L',1],['R',-1]]){set('arm'+S,-2.2-d*a*.8,0,-d*1.3);set('fore'+S,0,-d*(.7+d*a*.6),0);set('leg'+S,-.8+d*a*.9);set('shin'+S,1.3-d*a*.7)}
+  set('hips',.15,a*.25,a*.08);set('chest',0,-a*.3);set('head',-.45)}
+ else if(k=='win'){const a=Math.sin(t*10),b2=Math.abs(a);q=22;set('armL',-2.8,0,-.9+a*.4);set('armR',-2.8,0,.9+a*.4);set('legL',-b2*.5);set('shinL',b2);set('legR',-b2*.5);set('shinR',b2);set('chest',-.15,a*.3);bob=b2*.25}
+ else{const a=Math.sin(t*2.4),w=Math.sin(t*.9);set('hips',0,w*.08,w*.05);set('chest',.03+a*.06,w*.08,-w*.04);set('head',-a*.04,Math.sin(t*.7)*.45,w*.05);
+  set('armL',a*.08,0,-1.18-a*.08);set('armR',a*.08,0,1.18+a*.08);set('foreL',0,-.45-a*.1,0);set('foreR',0,.45+a*.1,0);set('legL',0,.1,.07);set('legR',0,-.1,-.07);bob=a*.025;sq=a*.012}
+ // landing crouch
+ if(c.wasAir&&!air)c.land=.22;c.wasAir=air;
+ if(c.land>0){c.land-=dt;const m=Math.max(0,c.land/.22);for(const S of['L','R']){p['leg'+S][0]-=.8*m;p['shin'+S][0]+=1.5*m;p['foot'+S][0]-=.6*m}p.chest[0]+=.35*m;bob-=.22*m;sq-=.12*m}
+ // attacks: wind up, strike, recover
+ if(at){at.t+=dt;const u=Math.min(1,at.t/at.d),wind=u<.25,go=u>=.25&&u<.7;q=34;
   if(at.type=='punch'){const [A,B,d]=at.side?['L','R',-1]:['R','L',1];
-   set('arm'+A,go?-1.55:-.4,0,d*(go?1.45:1.2));set('fore'+A,0,d*(go?0:2),0);set('arm'+B,-.6,0,-d*1.2);set('fore'+B,0,-d*2,0);set('chest',.1,d*(go?.5:-.3));set('head',0,-d*(go?.3:-.15))}
-  else{set('legR',go?-1.65:-.8);set('shinR',go?.05:1.6);set('legL',.1);set('shinL',.2);set('hips',go?-.25:0);set('armL',-.7,0,-.8);set('armR',.8,0,.9)}
-  if(u>=1)at=null}
- const e=1-Math.exp(-q*dt);for(const n of BN){const o=c.rig[n],v=p[n];o.rotation.x+=(v[0]-o.rotation.x)*e;o.rotation.y+=(v[1]-o.rotation.y)*e;o.rotation.z+=(v[2]-o.rotation.z)*e}
- c.rig.hips.position.y+=(c.hy+bob-c.rig.hips.position.y)*e}
+   set('arm'+A,go?-1.6:wind?.6:-.4,0,d*(go?1.55:1.05));set('fore'+A,0,d*(go?0:2.3),0);set('arm'+B,-.9,0,-d*1.15);set('fore'+B,0,-d*2.2,0);
+   const tw=d*(go?.75:wind?-.55:0);set('chest',go?.25:.05,tw);set('hips',0,tw*.5);set('head',0,-tw*.9);set('leg'+A,.35);set('shin'+A,.35);set('leg'+B,-.55);set('shin'+B,.6);fwd=go?.22:0}
+  else{set('legR',go?-1.95:wind?-.7:-.9);set('shinR',go?0:2.1);set('footR',go?-.3:.3);set('legL',.18);set('shinL',go?.15:.45);set('hips',go?-.4:.15,go?.45:-.2);set('chest',go?-.15:.2,go?-.3:.15);set('head',.25);set('armL',-1,0,-.8);set('foreL',0,-1.6,0);set('armR',.9,0,.8);fwd=go?.15:0}
+  if(at.t>=at.d)at=null}
+ const e=1-Math.exp(-q*dt),e2=1-Math.exp(-16*dt);for(const n of BN){const o=c.rig[n],v=p[n];o.rotation.x+=(v[0]-o.rotation.x)*e;o.rotation.y+=(v[1]-o.rotation.y)*e;o.rotation.z+=(v[2]-o.rotation.z)*e}
+ c.rig.hips.position.y+=(c.hy+bob-c.rig.hips.position.y)*e;
+ const m=c.model;m.scale.y+=(1+sq-m.scale.y)*e2;m.scale.x=m.scale.z=1-(m.scale.y-1)*.5;m.position.z+=(fwd-m.position.z)*e2;
+ // lean into turns
+ let turn=P.rotation.y-(c.ry??P.rotation.y);c.ry=P.rotation.y;turn=Math.atan2(Math.sin(turn),Math.cos(turn));
+ m.rotation.z+=(Math.max(-.3,Math.min(.3,-turn/(dt||.016)*.04))-m.rotation.z)*e2;}
 function build(i){mi=i;map=MAPS[i];S=new THREE.Scene();S.background=new THREE.Color(map.sky);S.fog=new THREE.Fog(map.sky,22,60);solids=[];pads=[];items=[];foes=[];
  S.add(new THREE.HemisphereLight(0xfff0d0,0x33405a,.75));const sun=new THREE.DirectionalLight(i>1?0x9db4ff:0xffd59a,.8);sun.position.set(8,20,6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.mapSize.set(1024,1024);S.add(sun);
  const n=map.size;bx(n*2,1,n*2,map.floor,0,-.5,0);
@@ -178,7 +194,7 @@ function update(dt,pad){const c=CH[ci],p=P.position,n=map.size-.8;T+=dt;inv-=dt;
  P.children[0].rotation.z=mag&&!c.model?Math.sin(T*14)*.12:0;
  animate(climb>0?'climb':p.y>gy+.1?(leap?'long':'jump'):Math.hypot(vx,vz)<.4?'idle':slow?'walk':'run',dt);
  // punches and kicks stun animals in front
- if(at&&!at.done&&at.t>at.d*.35){at.done=1;for(const f of foes){const ex=f.g.position.x-p.x,ez=f.g.position.z-p.z,d=Math.hypot(ex,ez);
+ if(at&&!at.done&&at.t>at.d*.4){at.done=1;for(const f of foes){const ex=f.g.position.x-p.x,ez=f.g.position.z-p.z,d=Math.hypot(ex,ez);
   if(f.t!='raksasa'&&d<2&&(ex*Math.sin(P.rotation.y)+ez*Math.cos(P.rotation.y))/d>.3){f.stun=at.type=='kick'?3.5:2;shake=.25;beep(140,.2,'sawtooth',50);say('Hit! Stunned',900)}}}
  if(aq&&cool<=0){const f=V(Math.sin(P.rotation.y),0,Math.cos(P.rotation.y));const m=cy(.3,.12,0x4fd0e0,p.x+f.x*5,.1,p.z+f.z*5);if(thrown)S.remove(thrown.m);thrown={m,t:4};cool=5;beep(900,.2,'sine',300);say('Button thrown. Animals will chase it')}aq=0;
  if(thrown&&(thrown.t-=dt)<0){S.remove(thrown.m);thrown=null}
@@ -204,7 +220,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  if(state=='play')update(dt,pad);else if(state!='pause'&&state!='set')animate(state=='end'&&got==map.k?'win':'idle',dt);
  if(state=='intro'){if(prevState!='intro')it=0;it+=dt;const a=it*.7,r=map.size*(1.5-it*.2);cam.position.set(Math.sin(a)*r,14-it*2,Math.cos(a)*r);cam.lookAt(0,1,0);if(it>5)play()}
  else if(state=='menu'||state=='end'){const a=t/5000;cam.position.set(p.x+Math.sin(a)*5,p.y+3,p.z+Math.cos(a)*5);cam.lookAt(p.x,p.y+.6,p.z)}
- else{const g=V(p.x+Math.sin(yaw)*8,p.y+6,p.z+Math.cos(yaw)*8);cam.position.lerp(g,.1);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake;cam.lookAt(p.x,p.y+.8,p.z);shake*=.9}
+ else{const g=V(p.x+Math.sin(yaw)*5.6,p.y+3.8,p.z+Math.cos(yaw)*5.6);cam.position.lerp(g,.1);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake;cam.lookAt(p.x,p.y+.8,p.z);shake*=.9}
  prevState=state;R.render(S,cam)}
 build(0);menu();loadModels();requestAnimationFrame(loop);
 </script></body></html>
